@@ -129,7 +129,10 @@
     if(!pin){ toast('Enter the MC PIN.', false); return; }
     const b=$('build'); b.disabled=true; b.textContent='Building…';
     try{
-      const r = await callGet('updateBirthday', month? {pin,month}:{pin});
+      // A rebuild with several photos can take a minute or more — wait up to
+      // 5½ min (Apps Script's limit is 6) rather than giving up and inviting a
+      // second tap that would overlap the first.
+      const r = await callGet('updateBirthday', month? {pin,month}:{pin}, 330000);
       if(r.status==='error'){ toast(r.message||'Failed.', false); }
       else if(r.error){ toast(r.error, false); }
       else if(!r.count){ toast('No birthdays in '+(r.monthName||'this month')+' — slide hidden.', true); }
@@ -138,7 +141,11 @@
         if(r.missingPhotos && r.missingPhotos.length) msg+=' No photo: '+r.missingPhotos.join(', ')+'.';
         toast(msg, true);
       }
-    }catch(e){ toast('Network error — try again.', false); }
+    }catch(e){
+      toast(e && e.name === 'AbortError'
+        ? 'Still building — check the slide in a minute. No need to tap again.'
+        : 'No reply — the slide may still be building. Check it in a minute before tapping again.', false);
+    }
     b.disabled=false; b.textContent='Build & show slide';
   });
 
