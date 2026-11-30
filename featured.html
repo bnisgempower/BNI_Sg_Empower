@@ -83,9 +83,8 @@
       <div class="card-head">Featured presenter 1</div>
       <div class="rows">
         <div class="fld"><label>Presenter</label>
-          <select class="inp r-member" id="member1"><option value="">— select member —</option></select></div>
-        <div class="fld"><label>Topic / line under the name</label>
-          <input class="inp r-topic" id="topic1" placeholder="e.g. Scaling a Family Business" autocomplete="off"></div>
+          <select class="inp r-member" id="member1"><option value="">— select member —</option></select>
+          <div class="hint" id="trade1">Their trade goes under the name on the slide.</div></div>
         <div class="fld"><label>Slides — optional (.pptx or .pdf)</label>
           <input class="inp r-file" id="file1" type="file" accept=".pptx,.pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/pdf" style="padding:9px 10px">
           <div class="hint">Inserted right after their intro slide. <b>.pptx</b> (up to 100MB) → editable; <b>.pdf</b> → one image per page.</div></div>
@@ -97,16 +96,15 @@
         <label class="p2sw"><input type="checkbox" id="p2on"><span class="track"></span><span id="p2lbl">Off</span></label></div>
       <div class="rows">
         <div class="fld"><label>Presenter</label>
-          <select class="inp r-member" id="member2"><option value="">— none —</option></select></div>
-        <div class="fld"><label>Topic / line under the name</label>
-          <input class="inp r-topic" id="topic2" placeholder="Leave blank if only one presenter" autocomplete="off"></div>
+          <select class="inp r-member" id="member2"><option value="">— none —</option></select>
+          <div class="hint" id="trade2">Their trade goes under the name on the slide.</div></div>
         <div class="fld"><label>Slides — optional (.pptx or .pdf)</label>
           <input class="inp r-file" id="file2" type="file" accept=".pptx,.pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/pdf" style="padding:9px 10px"></div>
       </div>
     </section>
 
     <div class="msg err" id="err"></div>
-    <footer>Presenter 1 fills slide 108. Turn on <b>Second presenter</b> to add a 2nd slide after presenter 1&rsquo;s deck; turn it off to remove presenter 2.<br>To swap just the slides, leave the name &amp; topic blank and upload a new file — the presenter &amp; topic stay the same.<br>If you don&rsquo;t upload a file, last week&rsquo;s imported slides stay in place.</footer>
+    <footer>Presenter 1 fills slide 108. Turn on <b>Second presenter</b> to add a 2nd slide after presenter 1&rsquo;s deck; turn it off to remove presenter 2.<br>The line under each name is their trade, taken from Active_Members (column J).<br>To swap just the slides, leave the presenter blank and upload a new file — the name, trade &amp; photo stay the same.<br>If you don&rsquo;t upload a file, last week&rsquo;s imported slides stay in place.</footer>
   </main>
 
   <div class="savebar" id="savebar" style="display:none">
@@ -216,10 +214,21 @@
   function syncP2(){
     const on = $('p2on').checked;
     $('card2').classList.toggle('off', !on);
-    ['member2','topic2','file2'].forEach(id => $(id).disabled = !on);
+    ['member2','file2'].forEach(id => $(id).disabled = !on);
     $('p2lbl').textContent = on ? 'On' : (hadP2 ? 'Off — will remove P2' : 'Off');
   }
   $('p2on').addEventListener('change', syncP2);
+
+  // The line under the name on the slide is the presenter's trade (Active_Members
+  // column J) — shown here as soon as a presenter is picked.
+  let TRADES = {};
+  function showTrade(i){
+    const m = $('member'+i).value.trim(), el = $('trade'+i);
+    if(!m){ el.textContent = i === 1 ? 'Their trade goes under the name on the slide.' : 'Leave as “keep current” to keep the current name, trade & photo.'; el.style.color = ''; return; }
+    const t = TRADES[m];
+    if(t){ el.innerHTML = 'Under the name: <b>' + esc(t) + '</b>'; el.style.color = ''; }
+    else { el.textContent = 'No trade on file for ' + m + ' — add it in Active_Members (column J), or the line under the name won’t change.'; el.style.color = 'var(--danger)'; }
+  }
 
   // Load members into both dropdowns
   (async function init(){
@@ -229,6 +238,14 @@
       const opts = members.map(n => `<option>${esc(n)}</option>`).join('');
       $('member1').innerHTML = '<option value="">— select member —</option>' + opts;
       $('member2').innerHTML = '<option value="">— keep current —</option>' + opts;
+      TRADES = res.trades || {};
+      [1,2].forEach(i => { $('member'+i).addEventListener('change', () => showTrade(i)); showTrade(i); });
+      // This page needs the Apps Script version that fills the trade in for
+      // you; an older deployment would refuse the save (it still wants a topic).
+      if(!res.trades){
+        showErr('The server needs updating before this page can save: paste the latest Apps Script and deploy a new version, then reload this page.');
+        $('save').disabled = true;
+      }
       hadP2 = !!res.hasP2;
       $('p2on').checked = hadP2;      // start ticked only if a P2 already exists
       syncP2();
@@ -270,18 +287,14 @@
     const pin = $('pin').value.trim();
     if(!pin){ showErr('Enter the MC PIN to update.'); return; }
 
-    // Rows are index-aligned (row 1 = P1, row 2 = P2). Blank name+topic = keep.
+    // Rows are index-aligned (row 1 = P1, row 2 = P2). Blank presenter = keep.
     const p2on = $('p2on').checked;
-    const rows = [1,2].map(i => ({ i, member:$('member'+i).value.trim(), topic:$('topic'+i).value.trim(), file:$('file'+i).files[0] }));
-    if(!p2on) rows[1] = { i:2, member:'', topic:'', file:null };   // P2 off → ignore its inputs
+    const rows = [1,2].map(i => ({ i, member:$('member'+i).value.trim(), file:$('file'+i).files[0] }));
+    if(!p2on) rows[1] = { i:2, member:'', file:null };   // P2 off → ignore its inputs
 
-    const p1has = rows[0].member || rows[0].topic || rows[0].file;
+    const p1has = rows[0].member || rows[0].file;
     if(!p1has && !p2on && !hadP2){ showErr('Pick a presenter or upload slides.'); return; }
-    if(rows[0].member && !rows[0].topic){ showErr('Presenter 1 needs a topic (or leave the name blank to keep it).'); return; }
-    if(p2on){
-      if(rows[1].member && !rows[1].topic){ showErr('Presenter 2 needs a topic (or leave the name blank to keep it).'); return; }
-      if(!rows[1].member && !hadP2){ showErr('Enter presenter 2’s name (there’s no existing 2nd presenter to keep).'); return; }
-    }
+    if(p2on && !rows[1].member && !hadP2){ showErr('Pick presenter 2 (there’s no existing 2nd presenter to keep).'); return; }
 
     const btn = $('save'); btn.disabled=true;
     keepAwake(true);
@@ -293,7 +306,7 @@
     const presenters = [];
     let anyFile = false;
     for(const r of rows){
-      const obj = { member:r.member, topic:r.topic };
+      const obj = { member:r.member };
       if(r.file){
         anyFile = true;
         try{ await attachFile(r.file, obj, pin, s=>btn.textContent='P'+r.i+': '+s); }
@@ -364,8 +377,8 @@
       if(json.import.p1err) m += ' ⚠️ P1 import: '+esc(json.import.p1err)+'.';
       if(json.import.p2err) m += ' ⚠️ P2 import: '+esc(json.import.p2err)+'.';
     }
-    const note = (json.p1&&json.p1.photoNote) || (json.p2&&json.p2.photoNote);
-    if(note) m += ' ⚠️ '+esc(note)+'.';
+    [json.p1, json.p2].forEach(p => { if(!p) return;
+      [p.tradeNote, p.photoNote].forEach(n => { if(n) m += ' ⚠️ '+esc(n)+'.'; }); });
     e.innerHTML = m; e.className='msg ok show';
     hadP2 = p2on;                       // deck now matches the checkbox
     syncP2();
