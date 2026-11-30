@@ -407,6 +407,57 @@
 
     [hidden] { display: none !important; }
 
+    /* ── Members / Visitors toggle ───────────────── */
+    .tabs {
+      display: flex; gap: 6px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      margin-top: 16px;
+    }
+    .tab-btn {
+      flex: 1; padding: 11px 8px;
+      border: none; border-radius: 9px;
+      background: transparent; color: var(--text-muted);
+      font-family: 'DM Sans', sans-serif; font-size: 15px; font-weight: 700;
+      cursor: pointer; transition: all var(--tr);
+    }
+    .tab-btn.active { background: var(--gold); color: #000; }
+    .tab-count {
+      display: inline-block; min-width: 20px; margin-left: 6px; padding: 1px 6px;
+      border-radius: 10px; background: rgba(255,255,255,.12); font-size: 12px;
+    }
+    .tab-btn.active .tab-count { background: rgba(0,0,0,.22); }
+
+    /* ── Visitors tab ────────────────────────────── */
+    .grid-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .grid-head .grid-label { margin-bottom: 0; }
+    .refresh-btn { background: none; border: none; color: var(--text-muted); font-size: 16px; cursor: pointer; padding: 2px 6px; }
+    .name-btn .nm { display: block; }
+    .name-btn .by { display: block; margin-top: 3px; font-size: 11px; font-weight: 500; color: var(--text-muted); }
+    .name-btn.signed .by { color: var(--success); }
+    .name-btn.vis-signed { background: rgba(92,201,118,.12); border-color: rgba(92,201,118,.4); color: var(--success); }
+    .vis-empty {
+      color: var(--text-muted); font-size: 14px; text-align: center; line-height: 1.6;
+      padding: 26px 12px; border: 1.5px dashed var(--border); border-radius: var(--r); margin-bottom: 16px;
+    }
+    .vis-foot { font-size: 11px; color: var(--text-dim); text-align: center; line-height: 1.5; margin: 12px 0 24px; }
+    .fld { text-align: left; margin-bottom: 12px; }
+    .fld label { display: block; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .5px; font-weight: 600; margin: 0 0 5px 2px; }
+    .inp { width: 100%; font-family: 'DM Sans', sans-serif; font-size: 16px; color: var(--text); background: var(--bg2);
+           border: 1px solid var(--border); border-radius: var(--r-sm); padding: 11px 12px; }
+    .inp:focus { outline: none; border-color: var(--gold-border); }
+    .form-err { color: #f0a0a0; font-size: 13px; min-height: 18px; margin: 2px 0 8px; text-align: left; }
+    .row2 { display: flex; gap: 10px; }
+    .row2 .btn { padding: 14px; font-size: 15px; margin: 0; }
+    .vis-toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+      background: #2a1414; border: 1px solid rgba(224,92,92,.45); color: #f0a0a0;
+      padding: 11px 16px; border-radius: 10px; font-size: 13px; z-index: 300; max-width: 90vw; display: none;
+    }
+    .vis-toast.show { display: block; }
+
     /* ── Admin mode ──────────────────────────────── */
     .admin-banner {
       background: rgba(192,57,43,.12);
@@ -506,10 +557,16 @@
       <div class="hd-sub">Meeting Sign-In</div>
     </div>
   </div>
-  <button class="qr-toggle-btn" onclick="showQR()">📱 Show QR</button>
+  <button class="qr-toggle-btn" id="hdrQrBtn" onclick="headerQR()">📱 Show QR</button>
 </header>
 
 <div class="container">
+
+  <!-- Members / Visitors toggle (shown on the two sign-in screens) -->
+  <div class="tabs" id="tabs" hidden>
+    <button class="tab-btn active" id="tabMembers" onclick="show('vSignin')">👥 Members</button>
+    <button class="tab-btn" id="tabVisitors" onclick="show('vVisitors')">🙋 Visitors<span class="tab-count" id="tabVisCount" hidden></span></button>
+  </div>
 
   <!-- ════════════════════════════════════════
        SIGN-IN VIEW
@@ -535,6 +592,33 @@
     <button class="btn btn-ghost" onclick="showQR()" style="margin-top:4px">
       📱 Show QR code
     </button>
+
+  </div>
+
+  <!-- ════════════════════════════════════════
+       VISITORS VIEW — this week's visitors, from the weekly check-in
+  ════════════════════════════════════════ -->
+  <div id="vVisitors" hidden>
+
+    <div class="meeting-banner">
+      <div>
+        <div class="meeting-date" id="visMeetingDate">—</div>
+        <div class="meeting-chapter">Welcome from the Empowerangers!</div>
+      </div>
+      <div class="starts-chip" id="visCountChip">—</div>
+    </div>
+
+    <div class="grid-head">
+      <div class="grid-label">Visitors — tap your name to sign in</div>
+      <button class="refresh-btn" onclick="loadVisitors()" title="Refresh">↺</button>
+    </div>
+    <div class="loading-view" id="visLoading" style="padding:30px 0;color:var(--text-muted);font-size:14px">Loading this week’s visitors…</div>
+    <div class="name-grid" id="visGrid" hidden></div>
+    <div class="vis-empty" id="visEmpty" hidden>No visitors registered for this meeting yet.<br>Use the button below to add someone.</div>
+
+    <button class="btn btn-ghost" onclick="openWalkIn()" style="margin-bottom:10px">+ Not on the list? Add a visitor</button>
+    <button class="btn btn-ghost" onclick="openFeedbackQR()">📱 Show feedback QR</button>
+    <div class="vis-foot">Visitors appear here when members add them in their weekly check-in.<br>Tap a signed-in name to undo.</div>
 
   </div>
 
@@ -661,6 +745,59 @@
   </div>
 </div>
 
+<!-- ── Visitors: confirm sign-in / undo ── -->
+<div class="modal-overlay" id="visConfirm">
+  <div class="modal-box">
+    <div class="modal-name" id="visCfName">—</div>
+    <div class="modal-time" id="visCfSub">—</div>
+    <div class="modal-btns">
+      <button class="modal-btn modal-cancel"  onclick="visClose('visConfirm')">✕</button>
+      <button class="modal-btn modal-confirm" onclick="visConfirmAction()">✓</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Visitors: welcome (closes itself) ── -->
+<div class="modal-overlay" id="visWelcome" onclick="visClose('visWelcome')">
+  <div class="modal-box">
+    <div style="font-size:64px;line-height:1;margin-bottom:12px">🎉</div>
+    <div class="modal-name" id="visWcTitle">Welcome!</div>
+    <div class="modal-time" style="margin-bottom:0">Great to have you at BNI Empower today.</div>
+  </div>
+</div>
+
+<!-- ── Visitors: add a walk-in ── -->
+<div class="modal-overlay" id="visWalkin">
+  <div class="modal-box" style="padding:26px 20px 20px">
+    <div class="modal-name" style="font-size:20px">Add a visitor</div>
+    <div class="modal-time" style="margin-bottom:16px">For a visitor no member registered this week.</div>
+    <div class="fld"><label>Visitor’s name</label>
+      <input class="inp" id="wiName" placeholder="e.g. John Tan" autocomplete="off"></div>
+    <div class="fld"><label>Invited by</label>
+      <select class="inp" id="wiBy"><option value="">— not sure / walked in —</option></select></div>
+    <div class="fld"><label>Mobile (optional)</label>
+      <input class="inp" id="wiPhone" type="tel" inputmode="tel" placeholder="e.g. 81234567" autocomplete="off"></div>
+    <div class="form-err" id="wiErr"></div>
+    <div class="row2">
+      <button class="btn btn-ghost" onclick="visClose('visWalkin')">Cancel</button>
+      <button class="btn btn-primary" id="wiSave" onclick="saveWalkIn()">Add &amp; sign in</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Visitors: feedback form QR ── -->
+<div class="modal-overlay" id="visQr">
+  <div class="modal-box">
+    <div class="modal-name" style="font-size:21px">Tell us how it went!</div>
+    <div class="modal-time" style="margin-bottom:10px">Scan with your phone camera to share your feedback.</div>
+    <div class="qr-frame" style="display:inline-block"><canvas id="visQrCanvas"></canvas></div>
+    <div class="qr-url" id="visQrUrl" style="margin:0 auto 18px"></div>
+    <button class="btn btn-ghost" onclick="visClose('visQr')">Done</button>
+  </div>
+</div>
+
+<div class="vis-toast" id="visToast"></div>
+
 <script>
 'use strict';
 
@@ -674,6 +811,9 @@ const MEETING_M = 0;   // minute
 
 // Members who can sign in — loaded from Active_Members sheet on init:
 let MEMBERS = [];
+
+// Which sign-in list is showing: 'members' or 'visitors' (the header toggle).
+let currentTab = 'members';
 
 // ── INIT ────────────────────────────────────────────────────
 let _signedNames = [];   // names signed in this session — persisted in localStorage
@@ -717,6 +857,8 @@ let _signedNames = [];   // names signed in this session — persisted in localS
     });
   document.getElementById('startsChip').textContent =
     `Starts ${fmt12(MEETING_H, MEETING_M)}`;
+  document.getElementById('visMeetingDate').textContent =
+    document.getElementById('meetingDate').textContent;
 
   // Live clock
   tick();
@@ -735,8 +877,10 @@ let _signedNames = [];   // names signed in this session — persisted in localS
       return;                      // skip normal sign-in view
     }
   }
-  // No NFC param — show normal view
-  show('vSignin');
+  // No NFC param — open the list the link asks for (?tab=visitors), else Members.
+  const tab = new URLSearchParams(location.search).get('tab') || location.hash.slice(1);
+  show(tab === 'visitors' ? 'vVisitors' : 'vSignin');
+  loadVisitors();   // also fills the visitor count on the toggle
 })();
 
 function nextTuesday() {
@@ -1090,7 +1234,7 @@ function hideQR() { show('vSignin'); }
 // ── HELPERS ──────────────────────────────────────────────────
 function show(id) {
   const flexViews = new Set(['vLoading','vSuccess','vNFC']);
-  ['vSignin','vLoading','vSuccess','vQR','vNFC','vAdmin'].forEach(v => {
+  ['vSignin','vVisitors','vLoading','vSuccess','vQR','vNFC','vAdmin'].forEach(v => {
     const el = document.getElementById(v);
     if (v === id) {
       el.hidden = false;
@@ -1100,7 +1244,159 @@ function show(id) {
       el.style.display = '';
     }
   });
+  // The Members / Visitors toggle shows only on the two sign-in lists.
+  const onList = (id === 'vSignin' || id === 'vVisitors');
+  document.getElementById('tabs').hidden = !onList;
+  if (onList) {
+    currentTab = id === 'vVisitors' ? 'visitors' : 'members';
+    document.getElementById('tabMembers').classList.toggle('active', currentTab === 'members');
+    document.getElementById('tabVisitors').classList.toggle('active', currentTab === 'visitors');
+    document.getElementById('hdrQrBtn').textContent = currentTab === 'visitors' ? '📱 Feedback QR' : '📱 Show QR';
+  }
 }
+
+// Header button: the sign-in QR on Members, the feedback-form QR on Visitors.
+function headerQR() {
+  if (currentTab === 'visitors') openFeedbackQR(); else showQR();
+}
+
+// ── VISITORS LIST ────────────────────────────────────────────
+// This week's visitors come from the weekly check-in, where members say who
+// they're bringing. Tapping a name records them in Visitor_Log ("Attended").
+const FEEDBACK_URL = new URL('visitor-feedback.html', location.href).href;
+let VISITORS = [], _visPending = null, _visLoaded = false;
+
+// POST to the backend and read the reply (visitor actions report real errors).
+async function visApi(payload) {
+  let json;
+  try {
+    const r = await fetch(APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+    json = await r.json();
+  } catch { throw new Error('No connection — please try again.'); }
+  if (json.status === 'error') throw new Error(json.message || 'Something went wrong.');
+  return json;
+}
+
+async function loadVisitors() {
+  try {
+    const r = await fetch(APPS_SCRIPT_URL + '?action=getVisitors&weekOf=' + encodeURIComponent(_weekOfStr()), { cache: 'no-store' });
+    const j = await r.json();
+    if (!Array.isArray(j.visitors)) throw new Error('bad reply');
+    VISITORS = j.visitors;
+    if (!MEMBERS.length && Array.isArray(j.members)) MEMBERS = j.members;
+    _visLoaded = true;
+    renderVisitors();
+  } catch {
+    if (!_visLoaded) document.getElementById('visLoading').textContent = 'Couldn’t load the visitor list — tap ↺ to retry.';
+    else if (currentTab === 'visitors') visToast('Couldn’t refresh — showing the last list.');
+  }
+}
+
+const visTime = v => { const m = /\(([^)]+)\)/.exec(v || ''); return m ? m[1] : ''; };
+const visNow  = () => new Date().toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit', hour12: true });
+
+function renderVisitors() {
+  const signed = VISITORS.filter(v => v.attended).length;
+  const cnt = document.getElementById('tabVisCount');
+  cnt.textContent = VISITORS.length; cnt.hidden = VISITORS.length === 0;
+  document.getElementById('visCountChip').textContent = VISITORS.length ? `${signed} of ${VISITORS.length} here` : 'No visitors yet';
+  document.getElementById('visLoading').hidden = true;
+  document.getElementById('visEmpty').hidden = VISITORS.length > 0;
+  const grid = document.getElementById('visGrid');
+  grid.hidden = VISITORS.length === 0;
+  grid.innerHTML = '';
+  VISITORS.forEach(v => {
+    const btn = document.createElement('button');
+    btn.className = 'name-btn' + (v.attended ? ' vis-signed signed' : '');
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = (v.attended ? '✓ ' : '') + v.name;
+    const by = document.createElement('span'); by.className = 'by';
+    by.textContent = v.attended ? 'Signed in ' + visTime(v.attended)
+      : (v.invitedBy && v.invitedBy !== 'Walk-in' ? 'Guest of ' + v.invitedBy.split(' ')[0] : 'Visitor');
+    btn.append(nm, by);
+    btn.onclick = () => visAsk(v);
+    grid.appendChild(btn);
+  });
+}
+
+function visAsk(v) {
+  _visPending = v;
+  document.getElementById('visCfName').textContent = v.name;
+  document.getElementById('visCfSub').textContent = v.attended
+    ? 'Remove this sign-in (' + visTime(v.attended) + ')?'
+    : 'Sign in at ' + visNow() + '?';
+  visOpen('visConfirm');
+}
+
+async function visConfirmAction() {
+  const v = _visPending; visClose('visConfirm');
+  if (!v) return;
+  const undo = !!v.attended, before = v.attended;
+  v.attended = undo ? '' : 'Y (' + visNow() + ')';           // show it straight away…
+  renderVisitors();
+  if (!undo) visWelcome(v.name);
+  try {
+    const r = await visApi({ formType: 'visitorAttendance', weekOf: _weekOfStr(), name: v.name, attended: !undo });
+    v.attended = r.attended || '';                            // …then keep the server's record
+    renderVisitors();
+  } catch (e) {
+    v.attended = before; renderVisitors(); visClose('visWelcome');
+    visToast((undo ? 'Couldn’t undo: ' : 'Couldn’t sign in: ') + e.message);
+  }
+}
+
+let _visWcTimer;
+function visWelcome(name) {
+  document.getElementById('visWcTitle').textContent = 'Welcome, ' + name.split(' ')[0] + '!';
+  visOpen('visWelcome');
+  clearTimeout(_visWcTimer); _visWcTimer = setTimeout(() => visClose('visWelcome'), 2600);
+}
+
+function openWalkIn() {
+  const sel = document.getElementById('wiBy');
+  sel.innerHTML = '<option value="">— not sure / walked in —</option>';
+  [...MEMBERS].sort().forEach(n => { const o = document.createElement('option'); o.textContent = n; sel.appendChild(o); });
+  document.getElementById('wiName').value = '';
+  document.getElementById('wiPhone').value = '';
+  document.getElementById('wiErr').textContent = '';
+  visOpen('visWalkin');
+  setTimeout(() => document.getElementById('wiName').focus(), 50);
+}
+
+async function saveWalkIn() {
+  const name = document.getElementById('wiName').value.trim().replace(/\s+/g, ' ');
+  if (!name) { document.getElementById('wiErr').textContent = 'Please enter the visitor’s name.'; return; }
+  const btn = document.getElementById('wiSave');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    await visApi({ formType: 'visitorWalkIn', weekOf: _weekOfStr(), name,
+                   invitedBy: document.getElementById('wiBy').value, contact: document.getElementById('wiPhone').value.trim() });
+    visClose('visWalkin'); visWelcome(name); await loadVisitors();
+  } catch (e) { document.getElementById('wiErr').textContent = e.message; }
+  finally { btn.disabled = false; btn.textContent = 'Add & sign in'; }
+}
+
+function openFeedbackQR() {
+  document.getElementById('visQrUrl').textContent = FEEDBACK_URL;
+  visOpen('visQr');
+  const canvas = document.getElementById('visQrCanvas');
+  if (canvas && typeof QRCode !== 'undefined') {
+    QRCode.toCanvas(canvas, FEEDBACK_URL, { width: 240, margin: 1, errorCorrectionLevel: 'M' }, () => {});
+  }
+}
+
+function visOpen(id)  { document.getElementById(id).classList.add('open'); }
+function visClose(id) { document.getElementById(id).classList.remove('open'); if (id === 'visConfirm') _visPending = null; }
+let _visToastTimer;
+function visToast(m) {
+  const t = document.getElementById('visToast');
+  t.textContent = m; t.classList.add('show');
+  clearTimeout(_visToastTimer); _visToastTimer = setTimeout(() => t.classList.remove('show'), 4500);
+}
+
+// Keep the visitor list in step with other devices (paused while a dialog is open).
+setInterval(() => {
+  if (currentTab === 'visitors' && !document.hidden && !document.querySelector('.modal-overlay.open, .status-picker.open')) loadVisitors();
+}, 30000);
 
 // ── ADMIN MODE ───────────────────────────────────────────────
 // Triple-tap the "B" logo in the header to enter admin mode.
