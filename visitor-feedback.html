@@ -39,7 +39,8 @@
       border-radius:var(--r-sm);padding:12px}
     .inp:focus{outline:none;border-color:var(--gold-border)}
     textarea.inp{min-height:110px;resize:vertical;line-height:1.45}
-    input[type=date].inp{color-scheme:dark}
+    .date-show{margin-top:8px;font-size:16px;font-weight:700;color:var(--text);background:var(--bg2);
+      border:1px solid var(--border);border-radius:var(--r-sm);padding:12px}
 
     .chips{display:flex;flex-wrap:wrap;gap:8px}
     .chip{position:relative}
@@ -83,8 +84,7 @@
 
     <section class="q" id="qDate">
       <div class="q-label"><span class="num">2.</span>Date visited</div>
-      <div class="q-hint">Filled in for you — change it if it’s wrong.</div>
-      <input class="inp" id="date" type="date">
+      <div class="date-show" id="dateShow">📅 …</div>
     </section>
 
     <section class="q" id="qVo">
@@ -151,17 +151,23 @@
   chips('joinChips', 'join', JOIN,     'radio');
   const picked = name => [...document.querySelectorAll('input[name="' + name + '"]:checked')].map(i => i.value);
 
-  // Date visited = the most recent Tuesday meeting (today if it's Tuesday).
+  // Date visited = the meeting date on slide 1 of the deck (one meeting a week),
+  // read from the server. Until it arrives — or if it can't be read — use the
+  // rule the slide itself follows: today if it's Tuesday, else the coming Tuesday.
   const pad = n => String(n).padStart(2, '0');
-  const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-  (function(){
-    const d = new Date(); d.setDate(d.getDate() - ((d.getDay() - 2 + 7) % 7));
-    $('date').value = iso(d); $('date').max = iso(new Date());
+  const LONG = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const ord = n => { const s = ['th','st','nd','rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+  let VISIT = (function(){
+    const d = new Date(); d.setDate(d.getDate() + (d.getDay() === 2 ? 0 : (9 - d.getDay()) % 7));
+    return { text: ord(d.getDate()) + ' ' + LONG[d.getMonth()] + ' ' + d.getFullYear(),
+             label: pad(d.getDate()) + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear() };
   })();
-  function dateLabel(){
-    const p = $('date').value.split('-');
-    return p.length === 3 ? p[2] + ' ' + MONTHS[+p[1] - 1] + ' ' + p[0] : '';
-  }
+  const showDate = () => { $('dateShow').textContent = '📅 ' + VISIT.text; };
+  showDate();
+  fetch(APPS_SCRIPT_URL + '?action=getMeetingDate', { cache:'no-store' })
+    .then(r => r.json())
+    .then(j => { if(j && j.text && j.label){ VISIT = { text:j.text, label:j.label }; showDate(); } })
+    .catch(() => {});
 
   // "Others" reveals a text box.
   document.querySelector('input[name="feel"][value="Others"]').addEventListener('change', e => {
@@ -191,7 +197,7 @@
 
     const btn = $('submit'); btn.disabled = true; btn.textContent = 'Sending…';
     const payload = {
-      formType: 'visitorFeedback', name, dateVisited: dateLabel(),
+      formType: 'visitorFeedback', name, dateVisited: VISIT.label,
       voBy: picked('vo'), feelings, feelingOther: otherText, comments: $('comments').value.trim(), join,
     };
     try{
