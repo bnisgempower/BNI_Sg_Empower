@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <meta name="theme-color" content="#c0392b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Visitor Sign-In">
+  <title>BNI Empower — Visitor Sign-In</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+  <style>
+    :root{
+      --gold:#c0392b; --gold-bright:#daa94d; --gold-dim:rgba(200,151,58,.12); --gold-border:rgba(200,151,58,.35);
+      --bg:#0d0d0d; --bg2:#141414; --surface:#1c1c1c; --border:#2e2e2e;
+      --text:#f0ede8; --text-muted:#888; --text-dim:#4a4a4a; --success:#5cc976; --danger:#e05c5c;
+      --r-sm:8px; --r:14px; --tr:200ms ease;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    html{-webkit-tap-highlight-color:transparent}
+    body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100dvh;
+      display:flex;flex-direction:column;align-items:center;padding-bottom:max(env(safe-area-inset-bottom),24px)}
+    [hidden]{display:none !important}
+
+    .header{width:100%;background:var(--bg2);border-bottom:1px solid var(--border);padding:13px 18px;
+      display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+    .hd-left{display:flex;align-items:center;gap:11px}
+    .logo-mark{width:34px;height:34px;background:var(--gold);border-radius:8px;display:flex;align-items:center;
+      justify-content:center;font-weight:800;font-size:17px;color:#000;flex-shrink:0}
+    .hd-title{font-size:15px;font-weight:700;line-height:1.2}
+    .hd-sub{font-size:11px;color:var(--text-muted)}
+    .ghost-btn{background:none;border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text-muted);
+      font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+    .ghost-btn:hover{border-color:var(--gold);color:var(--gold)}
+
+    .container{width:100%;max-width:640px;padding:0 18px;flex:1;display:flex;flex-direction:column}
+    .banner{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r);padding:14px 16px;
+      margin:18px 0 14px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .banner-date{font-size:15px;font-weight:700}
+    .banner-sub{font-size:12px;color:var(--text-muted);margin-top:2px}
+    .count-chip{background:var(--gold-dim);border:1px solid var(--gold-border);border-radius:20px;padding:5px 11px;
+      font-size:12px;font-weight:700;color:var(--gold-bright);white-space:nowrap;flex-shrink:0}
+
+    .grid-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+    .grid-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted)}
+    .refresh{background:none;border:none;color:var(--text-muted);font-size:16px;cursor:pointer;padding:2px 6px}
+    .name-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:16px}
+    @media (min-width:520px){.name-grid{grid-template-columns:repeat(3,1fr)}}
+    .name-btn{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r-sm);color:var(--text);
+      font-family:inherit;padding:14px 8px;cursor:pointer;text-align:center;line-height:1.3;transition:all var(--tr);
+      display:flex;flex-direction:column;gap:4px;align-items:center;word-break:break-word}
+    .name-btn .nm{font-size:14px;font-weight:700}
+    .name-btn .by{font-size:11px;color:var(--text-muted);font-weight:500}
+    .name-btn:hover{border-color:var(--gold);background:var(--gold-dim)}
+    .name-btn:active{transform:scale(.96)}
+    .name-btn.signed{background:rgba(92,201,118,.12);border-color:rgba(92,201,118,.4)}
+    .name-btn.signed .nm,.name-btn.signed .by{color:var(--success)}
+    .empty{color:var(--text-muted);font-size:14px;text-align:center;line-height:1.6;padding:26px 12px;
+      border:1.5px dashed var(--border);border-radius:var(--r);margin-bottom:16px}
+    .loading{color:var(--text-muted);text-align:center;padding:40px;font-size:14px}
+
+    .btn{width:100%;padding:15px;border-radius:var(--r-sm);font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;
+      transition:all var(--tr);border:1.5px solid var(--border);background:transparent;color:var(--text-muted)}
+    .btn:hover{background:var(--surface)}
+    .btn-primary{background:var(--gold);color:#000;border:none}
+    .btn-primary:hover{background:var(--gold-bright)}
+    .btn:disabled{opacity:.5;cursor:not-allowed}
+    .foot{font-size:11px;color:var(--text-dim);text-align:center;line-height:1.5;margin-top:14px}
+
+    /* overlays */
+    .overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:100;align-items:center;justify-content:center;padding:22px}
+    .overlay.open{display:flex}
+    .box{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:28px 22px 22px;max-width:360px;width:100%;
+      text-align:center;animation:pop .18s ease}
+    @keyframes pop{from{transform:scale(.93);opacity:0}to{transform:scale(1);opacity:1}}
+    .box-title{font-size:24px;font-weight:800;margin-bottom:6px}
+    .box-sub{font-size:14px;color:var(--text-muted);margin-bottom:24px;line-height:1.45}
+    .yn{display:flex;gap:12px}
+    .yn button{flex:1;padding:17px;border-radius:12px;border:none;font-size:26px;cursor:pointer;color:#fff}
+    .yn .no{background:#e05c5c} .yn .ok{background:#27ae60}
+    .yn button:active{transform:scale(.95)}
+    .fld{text-align:left;margin-bottom:12px}
+    .fld label{display:block;font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;font-weight:600;margin:0 0 5px 2px}
+    .inp{width:100%;font-family:inherit;font-size:16px;color:var(--text);background:var(--bg2);border:1px solid var(--border);
+      border-radius:var(--r-sm);padding:11px 12px}
+    .inp:focus{outline:none;border-color:var(--gold-border)}
+    .row2{display:flex;gap:10px;margin-top:6px}
+    .err{color:#f0a0a0;font-size:13px;min-height:18px;margin:4px 0 8px}
+    .welcome .emoji{font-size:70px;line-height:1;margin-bottom:12px}
+    .qr-frame{background:#fff;border-radius:16px;padding:14px;display:inline-block;margin:6px 0 10px}
+    .qr-url{font-size:11px;color:var(--text-muted);word-break:break-all;margin-bottom:18px}
+    .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2a1414;border:1px solid rgba(224,92,92,.45);
+      color:#f0a0a0;padding:11px 16px;border-radius:10px;font-size:13px;z-index:200;max-width:90vw;display:none}
+    .toast.show{display:block}
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="hd-left">
+      <div class="logo-mark">B</div>
+      <div><div class="hd-title">BNI Empower</div><div class="hd-sub">Visitor Sign-In</div></div>
+    </div>
+    <button class="ghost-btn" onclick="openQR()">📱 Feedback QR</button>
+  </header>
+
+  <main class="container">
+    <div class="banner">
+      <div><div class="banner-date" id="meetingDate">—</div><div class="banner-sub">Welcome from the Empowerangers!</div></div>
+      <div class="count-chip" id="countChip">—</div>
+    </div>
+
+    <div class="grid-head">
+      <div class="grid-label">Tap your name to sign in</div>
+      <button class="refresh" onclick="load()" title="Refresh">↺</button>
+    </div>
+    <div class="loading" id="loading">Loading this week’s visitors…</div>
+    <div class="name-grid" id="grid" hidden></div>
+    <div class="empty" id="empty" hidden>No visitors registered for this meeting yet.<br>Use the button below to add someone.</div>
+
+    <button class="btn" onclick="openWalkIn()">+ Not on the list? Add a visitor</button>
+    <div class="foot">Visitors appear here when a member registers them in the weekly check-in.<br>Tap a signed-in name to undo.</div>
+  </main>
+
+  <!-- Confirm sign-in / undo -->
+  <div class="overlay" id="confirm">
+    <div class="box">
+      <div class="box-title" id="cfTitle">—</div>
+      <div class="box-sub" id="cfSub">—</div>
+      <div class="yn">
+        <button class="no" onclick="closeOv('confirm')">✕</button>
+        <button class="ok" id="cfOk" onclick="confirmAction()">✓</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Welcome (auto-closes) -->
+  <div class="overlay" id="welcome" onclick="closeOv('welcome')">
+    <div class="box welcome">
+      <div class="emoji">🎉</div>
+      <div class="box-title" id="wcTitle">Welcome!</div>
+      <div class="box-sub" id="wcSub" style="margin-bottom:0">Great to have you with us today.</div>
+    </div>
+  </div>
+
+  <!-- Walk-in visitor -->
+  <div class="overlay" id="walkin">
+    <div class="box">
+      <div class="box-title" style="font-size:20px">Add a visitor</div>
+      <div class="box-sub" style="margin-bottom:16px">For a visitor no member registered this week.</div>
+      <div class="fld"><label>Visitor’s name</label>
+        <input class="inp" id="wiName" placeholder="e.g. John Tan" autocomplete="off"></div>
+      <div class="fld"><label>Invited by</label>
+        <select class="inp" id="wiBy"><option value="">— not sure / walked in —</option></select></div>
+      <div class="fld"><label>Mobile (optional)</label>
+        <input class="inp" id="wiPhone" type="tel" inputmode="tel" placeholder="e.g. 81234567" autocomplete="off"></div>
+      <div class="err" id="wiErr"></div>
+      <div class="row2">
+        <button class="btn" onclick="closeOv('walkin')">Cancel</button>
+        <button class="btn btn-primary" id="wiSave" onclick="saveWalkIn()">Add &amp; sign in</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Feedback QR -->
+  <div class="overlay" id="qr">
+    <div class="box">
+      <div class="box-title" style="font-size:21px">Tell us how it went!</div>
+      <div class="box-sub" style="margin-bottom:10px">Scan with your phone camera to share your feedback.</div>
+      <div class="qr-frame"><canvas id="qrCanvas"></canvas></div>
+      <div class="qr-url" id="qrUrl"></div>
+      <button class="btn" onclick="closeOv('qr')">Done</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+  'use strict';
+  const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxYCpexo7cuQwYMpBwLtVn48hEQAoz1PQw17INXwZpXz-nh7foLB4-8Dhct2a7yNE8lMg/exec';
+  const FEEDBACK_URL = new URL('visitor-feedback.html', location.href).href;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  let VISITORS = [], MEMBERS = [], pending = null;
+
+  // Meetings are Tuesdays — today if it's Tuesday, else the coming one.
+  function nextTuesday(){ const d = new Date(); d.setDate(d.getDate() + (d.getDay() === 2 ? 0 : (9 - d.getDay()) % 7)); return d; }
+  function weekLabel(){ const t = nextTuesday(); return String(t.getDate()).padStart(2,'0') + ' ' + MONTHS[t.getMonth()] + ' ' + t.getFullYear(); }
+  const nowTime = () => new Date().toLocaleTimeString('en-SG', { hour:'numeric', minute:'2-digit', hour12:true });
+  const timeOf  = v => { const m = /\(([^)]+)\)/.exec(v || ''); return m ? m[1] : ''; };
+
+  async function api(payload){
+    let json;
+    try{
+      const r = await fetch(APPS_SCRIPT_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(payload) });
+      json = await r.json();
+    }catch(_){ throw new Error('No connection — please try again.'); }
+    if(json.status === 'error') throw new Error(json.message || 'Something went wrong.');
+    return json;
+  }
+
+  async function load(){
+    try{
+      const r = await fetch(APPS_SCRIPT_URL + '?action=getVisitors&weekOf=' + encodeURIComponent(weekLabel()), { cache:'no-store' });
+      const j = await r.json();
+      VISITORS = j.visitors || [];
+      if(Array.isArray(j.members) && j.members.length) MEMBERS = j.members;
+      render();
+    }catch(_){
+      if(!VISITORS.length) $('loading').textContent = 'Couldn’t load the visitor list — tap ↺ to retry.';
+      else toast('Couldn’t refresh — showing the last list.');
+    }
+  }
+
+  function render(){
+    $('loading').hidden = true;
+    const signed = VISITORS.filter(v => v.attended).length;
+    $('countChip').textContent = VISITORS.length ? signed + ' of ' + VISITORS.length + ' here' : 'No visitors yet';
+    $('empty').hidden = VISITORS.length > 0;
+    $('grid').hidden  = VISITORS.length === 0;
+    $('grid').innerHTML = VISITORS.map((v, i) => {
+      const by = v.attended ? '✓ Signed in ' + esc(timeOf(v.attended))
+                            : (v.invitedBy && v.invitedBy !== 'Walk-in' ? 'Guest of ' + esc(v.invitedBy.split(' ')[0]) : 'Visitor');
+      return '<button class="name-btn' + (v.attended ? ' signed' : '') + '" data-i="' + i + '">' +
+             '<span class="nm">' + esc(v.name) + '</span><span class="by">' + by + '</span></button>';
+    }).join('');
+    $('grid').querySelectorAll('.name-btn').forEach(b => b.onclick = () => ask(VISITORS[+b.dataset.i]));
+    const opts = MEMBERS.map(n => '<option>' + esc(n) + '</option>').join('');
+    $('wiBy').innerHTML = '<option value="">— not sure / walked in —</option>' + opts;
+  }
+
+  function ask(v){
+    pending = v;
+    if(v.attended){
+      $('cfTitle').textContent = v.name;
+      $('cfSub').textContent = 'Remove this sign-in (' + timeOf(v.attended) + ')?';
+    } else {
+      $('cfTitle').textContent = v.name;
+      $('cfSub').textContent = 'Sign in at ' + nowTime() + '?';
+    }
+    openOv('confirm');
+  }
+
+  async function confirmAction(){
+    const v = pending; closeOv('confirm');
+    if(!v) return;
+    const undo = !!v.attended, before = v.attended;
+    v.attended = undo ? '' : 'Y (' + nowTime() + ')';       // show it straight away…
+    render();
+    if(!undo) welcome(v.name);
+    try{
+      const r = await api({ formType:'visitorAttendance', weekOf:weekLabel(), name:v.name, attended:!undo });
+      v.attended = r.attended || '';                          // …then keep the server's record
+      render();
+    }catch(e){
+      v.attended = before; render(); closeOv('welcome');
+      toast((undo ? 'Couldn’t undo: ' : 'Couldn’t sign in: ') + e.message);
+    }
+  }
+
+  let wcTimer;
+  function welcome(name){
+    $('wcTitle').textContent = 'Welcome, ' + name.split(' ')[0] + '!';
+    $('wcSub').textContent = 'Great to have you at BNI Empower today.';
+    openOv('welcome');
+    clearTimeout(wcTimer); wcTimer = setTimeout(() => closeOv('welcome'), 2600);
+  }
+
+  function openWalkIn(){
+    $('wiName').value = ''; $('wiPhone').value = ''; $('wiBy').value = ''; $('wiErr').textContent = '';
+    openOv('walkin'); setTimeout(() => $('wiName').focus(), 50);
+  }
+  async function saveWalkIn(){
+    const name = $('wiName').value.trim().replace(/\s+/g, ' ');
+    if(!name){ $('wiErr').textContent = 'Please enter the visitor’s name.'; return; }
+    const btn = $('wiSave'); btn.disabled = true; btn.textContent = 'Saving…';
+    try{
+      await api({ formType:'visitorWalkIn', weekOf:weekLabel(), name, invitedBy:$('wiBy').value, contact:$('wiPhone').value.trim() });
+      closeOv('walkin'); welcome(name); await load();
+    }catch(e){ $('wiErr').textContent = e.message; }
+    finally{ btn.disabled = false; btn.textContent = 'Add & sign in'; }
+  }
+
+  function openQR(){
+    $('qrUrl').textContent = FEEDBACK_URL;
+    openOv('qr');
+    if(window.QRCode) QRCode.toCanvas($('qrCanvas'), FEEDBACK_URL, { width:240, margin:1, errorCorrectionLevel:'M' }, () => {});
+    else $('qrCanvas').replaceWith(Object.assign(document.createElement('div'), { textContent:'QR unavailable — share the link below.', style:'color:#000;padding:30px 10px;font-size:13px' }));
+  }
+
+  function openOv(id){ $(id).classList.add('open'); }
+  function closeOv(id){ $(id).classList.remove('open'); if(id === 'confirm') pending = null; }
+  let toastTimer;
+  function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 4500); }
+
+  $('meetingDate').textContent = nextTuesday().toLocaleDateString('en-SG', { weekday:'long', day:'numeric', month:'short', year:'numeric' });
+  load();
+  // Keep in step with other devices signing visitors in (skipped while a dialog is open).
+  setInterval(() => { if(!document.hidden && !document.querySelector('.overlay.open')) load(); }, 30000);
+  </script>
+</body>
+</html>

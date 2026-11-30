@@ -88,7 +88,7 @@
           <input class="inp r-topic" id="topic1" placeholder="e.g. Scaling a Family Business" autocomplete="off"></div>
         <div class="fld"><label>Slides — optional (.pptx or .pdf)</label>
           <input class="inp r-file" id="file1" type="file" accept=".pptx,.pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/pdf" style="padding:9px 10px">
-          <div class="hint">Inserted right after their intro slide. <b>.pptx</b> → editable; <b>.pdf</b> → one image per page.</div></div>
+          <div class="hint">Inserted right after their intro slide. <b>.pptx</b> (up to 100MB) → editable; <b>.pdf</b> → one image per page.</div></div>
       </div>
     </section>
 
@@ -123,6 +123,61 @@
 
   function showErr(m){ const e=$('err'); e.textContent=m; e.className='msg err show'; }
   function clearMsg(){ $('err').className='msg err'; }
+
+  const CHUNK_BYTES = 8 * 1024 * 1024;     // per request — Drive needs a multiple of 256KB
+  const PPTX_MAX    = 100 * 1024 * 1024;   // Google won't convert a bigger pptx to Slides
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // POST JSON to the backend. Throws on no/garbled reply (err.net = true) or on
+  // a server-reported error (err.net = false).
+  async function api(payload){
+    let json;
+    try{
+      const res = await fetch(APPS_SCRIPT_URL, {method:'POST',
+        headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(payload)});
+      json = await res.json();
+    }catch(_){ const e = new Error('the connection dropped'); e.net = true; throw e; }
+    if(json.status === 'error' || json.error){ const e = new Error(json.message || json.error); e.net = false; throw e; }
+    return json;
+  }
+  // Same, but retry a dropped connection — only for requests that are safe to repeat.
+  async function apiRetry(payload, tries){
+    for(let n = 1; ; n++){
+      try{ return await api(payload); }
+      catch(e){ if(!e.net || n >= tries) throw e; await sleep(2000 * n); }
+    }
+  }
+
+  // Send a pptx to Drive in 8MB pieces — each piece is its own request, so the
+  // file is no longer capped by Apps Script's ~50MB-per-request limit. Weak
+  // signal: a failed piece is retried from wherever Drive says it got to. Then
+  // the server converts it to Google Slides. Returns the id saveFeatured needs.
+  async function uploadPptx(file, pin, setStatus){
+    const total = file.size;
+    const { session } = await apiRetry({ formType:'uploadStart', pin, name:file.name.replace(/\.pptx$/i,''), size:total }, 4);
+    let offset = 0, fileId = null, fails = 0, loops = 0;
+    const maxLoops = Math.ceil(total / CHUNK_BYTES) * 3 + 10;
+    while(!fileId){
+      if(++loops > maxLoops) throw new Error('the upload isn’t making progress — please try again');
+      setStatus('Uploading ' + Math.floor(offset / total * 100) + '%');
+      let r;
+      try{
+        const b64 = await fileToB64(file.slice(offset, offset + CHUNK_BYTES));
+        r = await api({ formType:'uploadChunk', pin, session, offset, total, b64 });
+        fails = 0;
+      }catch(e){
+        if(++fails > 5) throw new Error('the upload kept failing (' + e.message + ') — check your connection and try again');
+        setStatus('Weak signal — retrying…');
+        await sleep(2000 * fails);
+        try{ r = await api({ formType:'uploadChunk', pin, session, total, status:true }); }   // where did Drive get to?
+        catch(_){ continue; }                                                                 // couldn't ask — re-send this piece
+      }
+      if(r.done) fileId = r.fileId; else offset = r.next;
+    }
+    setStatus('Converting slides…');
+    await apiRetry({ formType:'uploadConvert', pin, fileId }, 3);   // server makes a repeat safe
+    return fileId;
+  }
 
   function fileToB64(file){
     return new Promise((resolve,reject)=>{
@@ -186,13 +241,28 @@
     }
   })();
 
-  // Read one presenter's file into the payload object (pptx or pdf).
-  async function attachFile(file, obj, setStatus){
+  // Prepare one presenter's file for the save (pptx → uploaded to Drive first;
+  // pdf → rendered to page images here). No size cap on PDFs: what gets sent is
+  // the rendered pages, not the file itself.
+  async function attachFile(file, obj, pin, setStatus){
     const isPptx = /\.pptx$/i.test(file.name), isPdf = /\.pdf$/i.test(file.name);
     if(!isPptx && !isPdf) throw new Error('slides must be .pptx or .pdf');
-    if(file.size > 60*1024*1024) throw new Error('that file is over 60MB');
-    if(isPptx){ setStatus('Reading slides…'); obj.pptxBase64 = await fileToB64(file); obj.pptxName = file.name.replace(/\.pptx$/i,''); }
+    if(isPptx){
+      if(file.size > PPTX_MAX) throw new Error('that .pptx is ' + Math.round(file.size/1048576) + 'MB — Google Slides can’t import a pptx over 100MB. In PowerPoint use File → Compress Pictures / Compress Media, or Save As PDF and upload the PDF instead');
+      obj.pptxUploadId = await uploadPptx(file, pin, setStatus);
+      obj.pptxName = file.name.replace(/\.pptx$/i,'');
+    }
     else { obj.pdfPages = await pdfToPageImages(file, (p,n)=>setStatus('Rendering PDF… '+p+'/'+n)); obj.pdfName = file.name.replace(/\.pdf$/i,''); }
+  }
+
+  // Keep the phone screen on while a big upload runs (it would otherwise sleep
+  // and cut the connection). Ignored on browsers without the Wake Lock API.
+  let wakeLock = null;
+  async function keepAwake(on){
+    try{
+      if(on && 'wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+      else if(!on && wakeLock){ await wakeLock.release(); wakeLock = null; }
+    }catch(_){}
   }
 
   $('save').addEventListener('click', async ()=>{
@@ -214,19 +284,28 @@
     }
 
     const btn = $('save'); btn.disabled=true;
+    keepAwake(true);
+    try{ await doSave(pin, rows, p2on, btn); }
+    finally{ keepAwake(false); }
+  });
+
+  async function doSave(pin, rows, p2on, btn){
     const presenters = [];
     let anyFile = false;
-    try{
-      for(const r of rows){
-        const obj = { member:r.member, topic:r.topic };
-        if(r.file){ anyFile = true; await attachFile(r.file, obj, s=>btn.textContent='P'+r.i+': '+s); }
-        presenters.push(obj);   // push both rows to keep index alignment
+    for(const r of rows){
+      const obj = { member:r.member, topic:r.topic };
+      if(r.file){
+        anyFile = true;
+        try{ await attachFile(r.file, obj, pin, s=>btn.textContent='P'+r.i+': '+s); }
+        catch(e){ btn.disabled=false; btn.textContent='Update slides'; showErr('Presenter '+r.i+'’s slides: '+e.message+'. Nothing was changed.'); return; }
       }
-    }catch(e){ btn.disabled=false; btn.textContent='Update slides'; showErr('Couldn’t read a file: '+e.message); return; }
+      presenters.push(obj);   // push both rows to keep index alignment
+    }
 
-    // size guard on total pdf payload
-    const total = presenters.reduce((a,p)=> a + (p.pdfPages? p.pdfPages.reduce((x,s)=>x+s.length,0):0) + (p.pptxBase64? p.pptxBase64.length:0), 0);
-    if(total > 48*1024*1024){ btn.disabled=false; btn.textContent='Update slides'; showErr('Uploads are still too large combined — the server can’t accept them in one go. Send one presenter at a time, or use lighter files.'); return; }
+    // PDF pages still travel inside the save request itself (pptx files went up
+    // separately above), so guard their combined size.
+    const total = presenters.reduce((a,p)=> a + (p.pdfPages? p.pdfPages.reduce((x,s)=>x+s.length,0):0), 0);
+    if(total > 48*1024*1024){ btn.disabled=false; btn.textContent='Update slides'; showErr('The PDF pages are too large combined to send in one go. Send one presenter at a time, or upload a .pptx instead.'); return; }
 
     btn.textContent = anyFile ? 'Importing slides…' : 'Updating…';
     const payload = { formType:'saveFeatured', pin, presenters, presenter2Enabled: p2on };
@@ -242,9 +321,11 @@
     }catch(netErr){ json = null; }   // no parseable reply came back
 
     if(json){
-      if(json.status==='error'){   // the server ran and reported a real problem
+      // The server ran and reported a real problem — either as status:'error'
+      // or as an `error` field (saveFeatured's own checks, e.g. slide missing).
+      if(json.status==='error' || json.error){
         btn.disabled=false; btn.textContent='Update slides';
-        showErr(json.message || 'Update failed.');
+        showErr(json.message || json.error || 'Update failed.');
         return;
       }
       done(json, presenters);
@@ -265,7 +346,7 @@
       await new Promise(r=>setTimeout(r,1200));
       done({}, presenters);
     }catch(e2){ btn.disabled=false; btn.textContent='Update slides'; showErr('Network error — please try again.'); }
-  });
+  }
 
   function done(json, presenters){
     const e=$('err');
